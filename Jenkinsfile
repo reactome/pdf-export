@@ -21,6 +21,8 @@ pipeline{
 		ARCHIVE = "TheReactomeBook.pdf.tgz"
 		// The new-look diagrams' download, in place of DiagramExporter's.
 		DIAGRAMS_ARCHIVE = "diagrams.svg.tgz"
+		// Every figure, with the manifest, for the Download page.
+		FIGURES_ARCHIVE = "figures.svg.tgz"
 		// The website's address, written into the PDFs' links and never fetched.
 		SITE = "https://reactome.org"
 		ECR_URL = 'public.ecr.aws/reactome/pdf-export'
@@ -95,6 +97,7 @@ pipeline{
 		// so the service never sees half a folder. Then the download of the new-look diagrams:
 		// diagrams.svg.tgz, each pathway's own diagram or illustration (the manifest's 'diagram'
 		// and 'ehld' figures), {stId}.svg, in the name DiagramExporter's archive had.
+		// And figures.svg.tgz: every figure, with figures.jsonl, the manifest.
 		stage('Post: Keep the figures in the release folder and bundle the diagrams'){
 			steps{
 				script{
@@ -117,6 +120,8 @@ pipeline{
 						test -s ${env.WORK_FOLDER}/diagrams.list
 						tar -zcf ${env.WORK_FOLDER}/${env.DIAGRAMS_ARCHIVE} -C ${env.WORK_FOLDER}/figures -T ${env.WORK_FOLDER}/diagrams.list
 						cp ${env.WORK_FOLDER}/${env.DIAGRAMS_ARCHIVE} ${releaseFolder}/
+						tar -zcf ${env.WORK_FOLDER}/${env.FIGURES_ARCHIVE} -C ${env.WORK_FOLDER} figures
+						cp ${env.WORK_FOLDER}/${env.FIGURES_ARCHIVE} ${releaseFolder}/
 					"""
 				}
 			}
