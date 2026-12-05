@@ -19,6 +19,8 @@ pipeline{
 		WORK_FOLDER = "work"
 		BOOK_FOLDER = "TheReactomeBook"
 		ARCHIVE = "TheReactomeBook.pdf.tgz"
+		// The new-look diagrams' download, in place of DiagramExporter's.
+		DIAGRAMS_ARCHIVE = "diagrams.svg.tgz"
 		// The website's address, written into the PDFs' links and never fetched.
 		SITE = "https://reactome.org"
 		ECR_URL = 'public.ecr.aws/reactome/pdf-export'
@@ -83,6 +85,39 @@ pipeline{
 							--parallel ${parallel} --out /work/figures --report /work/figures.json
 						"""
 					}
+				}
+			}
+		}
+
+		// The figures stay with the release: <release folder>/figures, where the website's PDF
+		// service reads them (its --figures) for an event's PDF without an analysis, once the
+		// folder passes its checks against the graph. Swapped in whole, never written in place,
+		// so the service never sees half a folder. Then the download of the new-look diagrams:
+		// diagrams.svg.tgz, each pathway's own diagram or illustration (the manifest's 'diagram'
+		// and 'ehld' figures), {stId}.svg, in the name DiagramExporter's archive had.
+		stage('Post: Keep the figures in the release folder and bundle the diagrams'){
+			steps{
+				script{
+					def releaseVersion = utils.getReleaseVersion()
+					def releaseFolder = "${env.ABS_DOWNLOAD_PATH}/${releaseVersion}"
+					sh """\
+						set -eu
+						grep -q '"type":"complete"' ${env.WORK_FOLDER}/figures/figures.jsonl
+						rm -rf ${releaseFolder}/figures.new ${releaseFolder}/figures.old
+						cp -r ${env.WORK_FOLDER}/figures ${releaseFolder}/figures.new
+						chmod -R a+rX ${releaseFolder}/figures.new
+						if [ -d ${releaseFolder}/figures ]; then mv ${releaseFolder}/figures ${releaseFolder}/figures.old; fi
+						mv ${releaseFolder}/figures.new ${releaseFolder}/figures
+						rm -rf ${releaseFolder}/figures.old
+					"""
+					sh """\
+						set -eu
+						jq -r 'select(.type == "figure" and (.kind == "diagram" or .kind == "ehld")) | .stId + ".svg"' \\
+							${env.WORK_FOLDER}/figures/figures.jsonl > ${env.WORK_FOLDER}/diagrams.list
+						test -s ${env.WORK_FOLDER}/diagrams.list
+						tar -zcf ${env.WORK_FOLDER}/${env.DIAGRAMS_ARCHIVE} -C ${env.WORK_FOLDER}/figures -T ${env.WORK_FOLDER}/diagrams.list
+						cp ${env.WORK_FOLDER}/${env.DIAGRAMS_ARCHIVE} ${releaseFolder}/
+					"""
 				}
 			}
 		}
